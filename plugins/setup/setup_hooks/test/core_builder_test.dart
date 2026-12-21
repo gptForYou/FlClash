@@ -71,7 +71,7 @@ void main() {
   }
 
   group('requestFor', () {
-    test('has nothing to build without code assets or on iOS', () {
+    test('has nothing to build without code assets or on Android', () {
       const builder = CoreBuilder();
 
       expect(
@@ -86,10 +86,19 @@ void main() {
       );
       expect(
         builder.requestFor(
-          buildInput(os: OS.iOS, architecture: Architecture.arm64),
+          buildInput(os: OS.android, architecture: Architecture.arm64),
         ),
         isNull,
       );
+    });
+
+    test('builds the device slice on iOS', () {
+      final request = const CoreBuilder().requestFor(
+        buildInput(os: OS.iOS, architecture: Architecture.arm64),
+      )!;
+
+      expect(request.target.os, OS.iOS);
+      expect(request.target.architecture, Architecture.arm64);
     });
 
     test('resolves the repository and target from the hook input', () {
@@ -216,7 +225,7 @@ void main() {
       final output = BuildOutputBuilder();
 
       await builder.run(
-        input: buildInput(os: OS.iOS, architecture: Architecture.arm64),
+        input: buildInput(os: OS.android, architecture: Architecture.arm64),
         output: output,
       );
 
