@@ -5,6 +5,11 @@ name: ios
 
 on:
   workflow_dispatch:
+    inputs:
+      runner:
+        description: Runner label to build on
+        required: false
+        type: string
   push:
     branches:
       - main
@@ -27,7 +32,9 @@ env:
 jobs:
   ios:
     name: iOS
-    runs-on: macos-15
+    # The arm64 hosted pool queues for hours at times, so a run can be pointed at
+    # another runner by hand: a dispatch input, or a repository variable.
+    runs-on: ${{ inputs.runner || vars.IOS_RUNNER || 'macos-15' }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
