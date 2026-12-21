@@ -95,7 +95,12 @@ final class CoreBuilder implements Builder {
     if (!input.config.buildCodeAssets) return null;
     final code = input.config.code;
     // Android's Core is the library the :core Gradle module builds.
-    if (!const [OS.linux, OS.macOS, OS.windows].contains(code.targetOS)) {
+    if (!const [
+      OS.linux,
+      OS.macOS,
+      OS.windows,
+      OS.iOS,
+    ].contains(code.targetOS)) {
       return null;
     }
     final target = Target(code.targetOS, code.targetArchitecture);

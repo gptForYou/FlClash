@@ -37,12 +37,13 @@ void main() {
   });
 
   test(
-    'verifyTsnetPin skips Android and checks every desktop bundle',
+    'verifyTsnetPin skips the phone bundles and checks every desktop bundle',
     () async {
       final root = Directory.systemTemp.createTempSync('tsnet_pin_test_');
       addTearDown(() => root.deleteSync(recursive: true));
 
       expect(verifyTsnetPin(_context(root, ReleaseOs.android)), isNull);
+      expect(verifyTsnetPin(_context(root, ReleaseOs.ios)), isNull);
 
       final cases = [
         (

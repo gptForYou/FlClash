@@ -8,6 +8,7 @@ import 'package:yaml/yaml.dart';
 
 import 'src/package/android.dart';
 import 'src/package/context.dart';
+import 'src/package/ios.dart';
 import 'src/package/linux.dart';
 import 'src/package/macos.dart';
 import 'src/package/manifest.dart';
@@ -20,6 +21,7 @@ import 'src/package/windows.dart';
 
 const defaultTargets = <ReleaseOs, List<String>>{
   ReleaseOs.android: ['apk'],
+  ReleaseOs.ios: ['ipa'],
   ReleaseOs.linux: ['deb', 'appimage', 'rpm'],
   ReleaseOs.macos: ['dmg'],
   ReleaseOs.windows: ['exe', 'zip'],
@@ -137,10 +139,12 @@ List<String> flutterBuildArguments(
   required bool verbose,
 }) {
   final android = context.os == ReleaseOs.android;
+  final ios = context.os == ReleaseOs.ios;
   final split = androidArches.where((arch) => arch != ReleaseArch.universal);
   return [
     'build',
-    if (android) 'apk' else context.os.name,
+    if (android) 'apk' else if (ios) 'ios' else context.os.name,
+    if (ios) ...['--release', '--no-codesign'],
     '--dart-define-from-file=env.json',
     if (android && split.isNotEmpty) ...[
       '--split-per-abi',
@@ -180,9 +184,12 @@ List<Step> planBuild(
       Directory(context.outputDirectory).createSync(recursive: true);
     }),
   ];
-  final environment = context.os == ReleaseOs.macos
-      ? macosBuildEnvironment(context.arch)
-      : const <String, String>{};
+  final environment = switch (context.os) {
+    ReleaseOs.macos => macosBuildEnvironment(context.arch),
+    ReleaseOs.ios => iosBuildEnvironment(context.arch),
+    _ => const <String, String>{},
+  };
+  if (context.os == ReleaseOs.ios) steps.add(verifyXcode());
   final hasUniversal = androidArches.contains(ReleaseArch.universal);
   final splitArches = androidArches
       .where((arch) => arch != ReleaseArch.universal)
@@ -222,6 +229,7 @@ TargetPlan planTarget(
 }) {
   return switch ((context.os, target)) {
     (ReleaseOs.android, 'apk') => planApk(context, androidArches),
+    (ReleaseOs.ios, 'ipa') => planIpa(context),
     (ReleaseOs.linux, 'deb') => planDeb(context),
     (ReleaseOs.linux, 'rpm') => planRpm(context),
     (ReleaseOs.linux, 'appimage') => planAppImage(context),
@@ -241,10 +249,15 @@ Future<int> _package(ArgResults results) async {
       ? host
       : ReleaseOs.values.asNameMap()[results.rest.first];
   final dryRun = results['dry-run'] as bool;
-  if (os == null || (os != host && os != ReleaseOs.android && !dryRun)) {
+  final allowed = {
+    host,
+    ReleaseOs.android,
+    if (host == ReleaseOs.macos) ReleaseOs.ios,
+  };
+  if (os == null || (!allowed.contains(os) && !dryRun)) {
     throw PackageError(
       'cannot package "${results.rest.first}" on ${host.name}; '
-      'allowed: ${host.name}, android',
+      'allowed: ${allowed.map((os) => os.name).join(', ')}',
     );
   }
   final root = Directory.current.path;
@@ -271,14 +284,22 @@ Future<int> _package(ArgResults results) async {
       : arches.isEmpty
       ? const [ReleaseArch.arm64, ReleaseArch.armv7, ReleaseArch.amd64]
       : arches;
-  final arch = os == ReleaseOs.android
-      ? ReleaseArch.universal
-      : desktopArch(
-          arches,
-          os: os,
-          host: os == host ? hostArch() : null,
-          dryRun: dryRun,
-        );
+  final arch = switch (os) {
+    ReleaseOs.android => ReleaseArch.universal,
+    // The device build is arm64; the simulator's x86_64 slice ships nothing.
+    ReleaseOs.ios => desktopArch(
+      arches,
+      os: os,
+      host: ReleaseArch.arm64,
+      dryRun: dryRun,
+    ),
+    _ => desktopArch(
+      arches,
+      os: os,
+      host: os == host ? hostArch() : null,
+      dryRun: dryRun,
+    ),
+  };
   final resolved = await resolveVersion(root, tag: results['tag'] as String?);
   final context = PackageContext(
     root: root,

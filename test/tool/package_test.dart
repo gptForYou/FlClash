@@ -8,6 +8,7 @@ import 'package:test/test.dart';
 
 import '../../tool/package.dart' as package;
 import '../../tool/src/package/context.dart';
+import '../../tool/src/package/ios.dart';
 import '../../tool/src/package/linux.dart';
 import '../../tool/src/package/macos.dart';
 import '../../tool/src/package/manifest.dart';
@@ -119,9 +120,55 @@ hooks:
   test('packages every format of a platform by default', () {
     expect(package.defaultTargets, {
       ReleaseOs.android: ['apk'],
+      ReleaseOs.ios: ['ipa'],
       ReleaseOs.linux: ['deb', 'appimage', 'rpm'],
       ReleaseOs.macos: ['dmg'],
       ReleaseOs.windows: ['exe', 'zip'],
+    });
+  });
+
+  test('builds an unsigned iOS device bundle', () {
+    expect(
+      package.flutterBuildArguments(
+        _context(ReleaseOs.ios, arch: ReleaseArch.arm64),
+        verbose: false,
+      ),
+      [
+        'build',
+        'ios',
+        '--release',
+        '--no-codesign',
+        '--dart-define-from-file=env.json',
+        '--build-name',
+        '0.9.4',
+        '--build-number',
+        '2026111612',
+      ],
+    );
+  });
+
+  test('zips the iOS bundle into an .ipa with a Payload folder', () {
+    final plan = package.planTarget(
+      _context(ReleaseOs.ios, arch: ReleaseArch.arm64, output: 'dist'),
+      'ipa',
+      androidArches: const [],
+    );
+
+    expect(plan.artifacts.map((artifact) => artifact.name), [
+      'FlClash-0.9.4-pre.2-ios-arm64.ipa',
+    ]);
+    expect(
+      plan.steps.map((step) => step.describe()),
+      contains(
+        '# zip build/ios/iphoneos/Runner.app into '
+        'FlClash-0.9.4-pre.2-ios-arm64.ipa as Payload/',
+      ),
+    );
+  });
+
+  test('asks Xcode for the arm64 slice alone', () {
+    expect(iosBuildEnvironment(ReleaseArch.arm64), {
+      'FLUTTER_XCODE_ARCHS': 'arm64',
     });
   });
 

@@ -26,8 +26,8 @@ Task? verifyTsnetPin(PackageContext context) {
       ReleaseOs.windows => windowsBundlePath(context),
       ReleaseOs.macos => p.join(macosAppPath(context), 'Contents', 'MacOS'),
       ReleaseOs.linux => linuxBundlePath(context),
-      ReleaseOs.android => throw StateError(
-        'Android packages do not pin tsnet',
+      ReleaseOs.android || ReleaseOs.ios => throw StateError(
+        '${context.os.name} packages do not pin tsnet',
       ),
     };
     final hash = unpinnedHash(
