@@ -3,8 +3,6 @@ run-name: ${{ github.ref_type == 'tag' && format('release {0}', github.ref_name)
 
 on:
   push:
-    branches:
-      - '**'
     tags:
       - 'v*'
   workflow_dispatch:
@@ -560,57 +558,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: artifact-${{ matrix.platform }}${{ matrix.arch && format('-{0}', matrix.arch) }}
-          path: ./dist
-          overwrite: true
-
-  # The release jobs above publish only from the public repository, since the
-  # download links in them point there. This one builds an unsigned .ipa on any
-  # fork, so a tag is not needed to get one.
-  ios:
-    name: iOS
-    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
-    runs-on: macos-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          submodules: recursive
-
-      - *fetch-ca
-
-      - name: Setup Rust cache
-        uses: Swatinem/rust-cache@v2
-        with:
-          key: ios
-          workspaces: |
-            services/helper
-            plugins/native/rust
-          cache-directories: .dart_tool/hooks_runner
-
-      - name: Setup Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          cache: ${{ env.BRANCH_CACHE }}
-
-      - name: Setup Xcode
-        run: |
-          sudo xcode-select -s /Applications/Xcode_26.3.app || sudo xcode-select -s /Applications/Xcode_26.2.app
-          xcodebuild -version
-
-      - *setup-go
-
-      - name: Install dependencies
-        run: flutter pub get
-
-      - name: Package
-        run: dart tool/package.dart ios -v
-
-      - name: Upload
-        uses: actions/upload-artifact@v4
-        with:
-          name: artifact-ios
           path: ./dist
           overwrite: true
 
