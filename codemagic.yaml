@@ -1,0 +1,132 @@
+workflows:
+  ios-workflow:
+    name: iOS Workflow
+    instance_type: mac_mini_m2
+    max_build_duration: 120
+
+    environment:
+      flutter: 3.50.3
+      xcode: "26.3"
+      cocoapods: default
+      vars:
+        FLUTTER_VERSION: "3.50.3"
+        GO_VERSION: "1.27.3"
+        CA_BUNDLE: "cacert-2026-09-25.pem"
+        CA_BUNDLE_SHA256: "a41b5d356aea97a529fe27e0f7316d2f9d946d75927476cf9cf1b90637d00505"
+        BUNDLE_ID: "com.follow.clash"
+        XCODE_WORKSPACE: "Runner.xcworkspace"
+        XCODE_SCHEME: "Runner"
+
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: main
+          include: true
+          source: true
+      cancel_previous_builds: true
+
+    cache:
+      cache_paths:
+        - ~/.pub-cache
+        - ~/.cargo/registry
+        - ~/go/pkg/mod
+        - $CM_BUILD_DIR/.dart_tool/hooks_runner
+
+    scripts:
+      - name: Initialize Git submodules
+        script: |
+          set -euo pipefail
+          git submodule update --init --recursive
+
+      - name: Fetch pinned CA certificates
+        script: |
+          set -euo pipefail
+          bundle="concord/assets/ca-certificates.crt"
+          curl -fsSL --retry 3 -o "$bundle" "https://curl.se/ca/$CA_BUNDLE"
+          actual="$(shasum -a 256 "$bundle" | awk '{print $1}')"
+          if [ "$actual" != "$CA_BUNDLE_SHA256" ]; then
+            echo "CA bundle SHA-256 mismatch: expected $CA_BUNDLE_SHA256, got $actual" >&2
+            exit 1
+          fi
+          echo "Verified $bundle ($actual)"
+
+      - name: Install Go 1.27.3
+        script: |
+          set -euo pipefail
+          if command -v go >/dev/null 2>&1 && [ "$(go env GOVERSION)" = "go$GO_VERSION" ]; then
+            echo "Using existing $(go version)"
+            exit 0
+          fi
+          case "$(uname -m)" in
+            arm64)  go_arch="arm64" ;;
+            x86_64) go_arch="amd64" ;;
+            *)
+              echo "Unsupported macOS architecture: $(uname -m)" >&2
+              exit 1
+              ;;
+          esac
+          mkdir -p "$HOME/programs"
+          curl -fsSL --retry 3 \
+            "https://go.dev/dl/go${GO_VERSION}.darwin-${go_arch}.tar.gz" \
+            -o /tmp/go.tar.gz
+          rm -rf "$HOME/programs/go"
+          tar -C "$HOME/programs" -xzf /tmp/go.tar.gz
+          rm -f /tmp/go.tar.gz
+          echo "PATH=$HOME/programs/go/bin:$PATH" >> "$CM_ENV"
+          "$HOME/programs/go/bin/go" version
+
+      - name: Install Rust toolchains and iOS target
+        script: |
+          set -euo pipefail
+          export PATH="$HOME/.cargo/bin:$PATH"
+          if ! command -v rustup >/dev/null 2>&1; then
+            curl --proto '=https' --tlsv1.2 -fsSL https://sh.rustup.rs \
+              | sh -s -- -y --no-modify-path --profile minimal --default-toolchain none
+          fi
+          # concord / xtask: Rust 1.100.0, plus the device target used by the Core.
+          rustup toolchain install 1.100.0 \
+            --profile minimal \
+            --component clippy \
+            --component rustfmt \
+            --target aarch64-apple-ios
+          # plugins/native/rust: Rust 1.99.0, plus the device target used by native assets.
+          rustup toolchain install 1.99.0 \
+            --profile minimal \
+            --target aarch64-apple-ios
+          echo "PATH=$HOME/.cargo/bin:$PATH" >> "$CM_ENV"
+          rustc +1.100.0 --version
+          rustc +1.99.0 --version
+
+      - name: Install Flutter dependencies
+        script: |
+          set -euo pipefail
+          export PATH="$HOME/programs/go/bin:$HOME/.cargo/bin:$PATH"
+          flutter --version
+          flutter pub get
+
+      - name: Build unsigned iOS IPA
+        script: |
+          set -euo pipefail
+          export PATH="$HOME/programs/go/bin:$HOME/.cargo/bin:$PATH"
+          dart tool/package.dart ios -v
+
+    artifacts:
+      - dist/*.ipa
+      - dist/SHA256SUMS
+      - dist/manifest.json
+      - build/ios/iphoneos/*.app
+      - build/ios/iphoneos/*.dSYM
+
+    # This workflow produces the same unsigned .ipa as the repository's iOS CI.
+    # For a signed / TestFlight build, configure Apple credentials in Codemagic and add:
+    #   environment:
+    #     ios_signing:
+    #       distribution_type: app_store
+    #       bundle_identifier: com.follow.clash
+    #   scripts:
+    #     - name: Set up code signing
+    #       script: xcode-project use-profiles
+    #     - name: Build signed IPA
+    #       script: flutter build ipa --release --dart-define-from-file=env.json
+    # and upload build/ios/ipa/*.ipa through App Store Connect publishing.
