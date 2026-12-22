@@ -74,6 +74,9 @@ TargetPlan planIpa(PackageContext context) {
     steps: [
       Task('zip $iosAppPath into $name as $ipaPayloadDirectory/', () async {
         await recreateDirectory(stage);
+        // `cp -R source dest` copies source's contents into dest when dest is
+        // absent; make Payload first so the archive holds Payload/Runner.app.
+        await recreateDirectory(payload);
         await Command('cp', [
           '-RH',
           context.path(iosAppPath),
