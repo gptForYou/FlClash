@@ -106,6 +106,7 @@ void main() {
         'inputs': {'files': <String>[], 'directories': <String>[]},
       };
       expect(DistManifest.read(write(good)).core.file, 'c');
+      expect(DistManifest.read(write(good)).library, 'l');
       expect(
         () => DistManifest.read(write({...good, 'schema': 2})),
         throwsA(isA<BuildException>()),
@@ -122,6 +123,27 @@ void main() {
         ),
         throwsA(isA<BuildException>()),
       );
+      expect(
+        () => DistManifest.read(
+          write({
+            ...good,
+            'tsnet': {'file': 1},
+          }),
+        ),
+        throwsA(isA<BuildException>()),
+      );
+    });
+
+    test('accepts an iOS manifest with no tsnet entry', () {
+      final manifest = DistManifest.read(
+        write({
+          'schema': 1,
+          'core': {'file': 'libconcord_ios.a', 'sha256': 's'},
+          'inputs': {'files': <String>[], 'directories': <String>[]},
+        }),
+      );
+      expect(manifest.library, isNull);
+      expect(manifest.core.file, 'libconcord_ios.a');
     });
   });
 }

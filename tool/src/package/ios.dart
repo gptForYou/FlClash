@@ -18,10 +18,15 @@ String iosSlice(ReleaseArch arch) {
   return arch == ReleaseArch.arm64 ? 'arm64' : 'x86_64';
 }
 
+/// The deployment target of `ios/Runner.xcodeproj`; build hooks inherit it, so
+/// their C code declares the same minimum as the app.
+const iosDeploymentTarget = '13.0';
+
 /// FLUTTER_XCODE_* reaches xcodebuild's command line, so a stale global
 /// `flutter config` cannot build another slice into this one's output.
 Map<String, String> iosBuildEnvironment(ReleaseArch arch) => {
   'FLUTTER_XCODE_ARCHS': iosSlice(arch),
+  'IPHONEOS_DEPLOYMENT_TARGET': iosDeploymentTarget,
 };
 
 /// Flutter answers a machine without a full Xcode with "Application not

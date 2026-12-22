@@ -169,6 +169,7 @@ hooks:
   test('asks Xcode for the arm64 slice alone', () {
     expect(iosBuildEnvironment(ReleaseArch.arm64), {
       'FLUTTER_XCODE_ARCHS': 'arm64',
+      'IPHONEOS_DEPLOYMENT_TARGET': iosDeploymentTarget,
     });
   });
 

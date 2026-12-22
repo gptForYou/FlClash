@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:code_assets/code_assets.dart';
 import 'package:logging/logging.dart';
 import 'package:path/path.dart' as p;
 
@@ -72,10 +73,11 @@ Future<BuildReport> buildPlatform(BuildRequest request) async {
       if (File(configFile).existsSync()) configFile,
     };
     final ext = target.executableExtension;
-    final files = {
-      '$coreName$ext': dist.core,
-      dist.manifest.library: dist.library,
-    };
+    final coreFile = target.os == OS.iOS ? 'libconcord_ios.a' : '$coreName$ext';
+    final files = {coreFile: dist.core};
+    if (dist.library case final library?) {
+      files[library] = library;
+    }
 
     final coreSha256 = target.hasHelper ? dist.manifest.core.sha256 : null;
     if (coreSha256 != null) {
@@ -84,7 +86,7 @@ Future<BuildReport> buildPlatform(BuildRequest request) async {
         config: config,
         cache: cache,
         harnessInputs: harnessInputs,
-      ).build(target, coreSha256, dist.manifest.library);
+      ).build(target, coreSha256, dist.manifest.library!);
       files['$helperName$ext'] = helper.path;
       inputs.addAll(helper.inputs);
     }

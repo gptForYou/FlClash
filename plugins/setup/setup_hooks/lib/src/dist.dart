@@ -22,7 +22,10 @@ class Dist {
   final DistManifest manifest;
 
   String get core => p.join(out, manifest.core.file);
-  String get library => p.join(out, manifest.library);
+
+  /// Null for an iOS Core: its static library links no Tailscale library.
+  String? get library =>
+      manifest.library == null ? null : p.join(out, manifest.library!);
 }
 
 String _cacheDir(String rootDir) =>
@@ -107,7 +110,9 @@ class DistManifest {
   });
 
   final ({String file, String sha256}) core;
-  final String library;
+
+  /// Null for an iOS Core: its static library links no Tailscale library.
+  final String? library;
   final List<String> files;
   final List<String> directories;
 
@@ -121,12 +126,17 @@ class DistManifest {
     if (json case {
       'schema': 1,
       'core': {'file': final String coreFile, 'sha256': final String coreSha},
-      'tsnet': {'file': final String library},
       'inputs': {
         'files': final List<Object?> files,
         'directories': final List<Object?> directories,
       },
     } when [...files, ...directories].every((name) => name is String)) {
+      final tsnet = (json as Map<String, dynamic>)['tsnet'];
+      final library = switch (tsnet) {
+        null => null,
+        {'file': final String file} => file,
+        _ => throw BuildException('$path has a malformed tsnet entry'),
+      };
       return DistManifest(
         core: (file: coreFile, sha256: coreSha),
         library: library,
